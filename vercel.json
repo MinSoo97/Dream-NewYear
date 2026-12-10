@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/cron/send?run=main", "schedule": "50 22 * * *" },
+    { "path": "/api/cron/send?run=retry", "schedule": "50 23 * * *" }
+  ]
+}
