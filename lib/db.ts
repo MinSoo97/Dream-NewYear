@@ -10,17 +10,17 @@ const sql = postgres(process.env.DATABASE_URL!, { prepare: false, max: 1 });
 type Tx = postgres.TransactionSql;
 
 export type Letter = {
-  id: number; token: string; status: 'sealed' | 'sent'; created_at: Date; send_date: string;
+  id: number; token: string; flag: 'O' | 'D'; stat: 'N' | 'S' | 'F'; created_at: Date; send_date: string;
   email: string; name: string; age: number; gender: string;
   mode: 'check' | 'free'; goals: string[]; note: string; free_text: string; tone: string; paper: string;
   direction: string | null; letter: string | null; checks: boolean[];
   ip_hash: string; receipt_sent_at: Date | null; sent_at: Date | null; opened_at: Date | null; error: string | null;
 };
-const COLS = sql`id, token, status, created_at, to_char(send_date, 'YYYY-MM-DD') as send_date, email, name, age, gender,
+const COLS = sql`id, token, flag, stat, created_at, to_char(send_date, 'YYYY-MM-DD') as send_date, email, name, age, gender,
   mode, goals, note, free_text, tone, paper, direction, letter, checks, ip_hash, receipt_sent_at, sent_at, opened_at, error`;
 
 // ---------------------------------------------------------------- 발송량 계산
-// Resend 계정 두 개:
+// 메일 계정 두 개 (Gmail 또는 Resend):
 //  · 편지 계정  — 지정일 편지만. 크론이 07:50 KST에 보내고 08:50 KST에 실패분을 재발송한다(둘 다 전날 UTC).
 //                 → 받을 날짜별 편지 수 = 그 실행의 발송 수 (Resend 하루 = UTC 자정 기준)
 //  · 접수 계정  — 예약 직후 접수 메일만. 예약한 시각(UTC 날짜)의 하루·한 달에 잡힌다.
@@ -32,8 +32,8 @@ const monthOf = (d: string) => d.slice(0, 7) + '-01';
 async function letterUsed(q: Tx | typeof sql, date: string) {
   const m = monthOf(date);
   const [r] = await q`select
-    (select count(*) from letters where send_date = ${date}::date) as day,
-    (select count(*) from letters where send_date >= ${m}::date and send_date < (${m}::date + interval '1 month')) as month`;
+    (select count(*) from letters where flag = 'O' and send_date = ${date}::date) as day,
+    (select count(*) from letters where flag = 'O' and send_date >= ${m}::date and send_date < (${m}::date + interval '1 month')) as month`;
   return { day: Number(r.day), month: Number(r.month) };
 }
 
@@ -79,7 +79,7 @@ export async function reserve(n: NewLetter): Promise<{ ok: true; id: number } | 
     const [u] = await q`select
       (select count(*) from letters where ip_hash = ${n.ip_hash} and created_at > now() - make_interval(secs => ${LIMITS.ipCooldownSec})) as cool,
       (select count(*) from letters where ip_hash = ${n.ip_hash} and created_at > now() - interval '24 hours') as ip_day,
-      (select count(*) from letters where email = ${n.email} and status = 'sealed') as active`;
+      (select count(*) from letters where email = ${n.email} and flag = 'O' and stat <> 'S') as active`;
     if (+u.cool > 0) return { ok: false as const, code: 'IP_COOLDOWN' as const };
     if (+u.ip_day >= LIMITS.perIpPerDay) return { ok: false as const, code: 'IP_DAILY' as const };
     if (+u.active >= LIMITS.activePerEmail) return { ok: false as const, code: 'EMAIL_LIMIT' as const };
@@ -98,15 +98,27 @@ export async function reserve(n: NewLetter): Promise<{ ok: true; id: number } | 
 
 // ---------------------------------------------------------------- 조회·갱신
 export async function findByToken(token: string): Promise<Letter | null> {
-  const [r] = await sql`select ${COLS} from letters where token = ${token}`;
+  const [r] = await sql`select ${COLS} from letters where token = ${token} and flag = 'O'`;
   return (r as unknown as Letter) || null;
 }
 
-/** 받을 날짜가 됐는데 아직 안 보낸 편지 */
-export const dueLetters = async (today: string) =>
-  (await sql`select ${COLS} from letters where status = 'sealed' and send_date <= ${today}::date order by id`) as unknown as Letter[];
+/**
+ * 받을 날짜가 됐는데 아직 안 보낸(stat N·F) 편지를 한 통 잠그고 처리한다.
+ * for update skip locked: 크론 두 개가 겹쳐 돌아도 다른 쪽이 잡은 편지는 건너뛰어 중복 발송을 막는다.
+ * work가 돌려준 값으로 같은 트랜잭션 안에서 갱신한다. 처리할 편지가 없으면 null.
+ */
+export async function processNextDue(today: string, afterId: number, work: (r: Letter) => Promise<Patch>) {
+  return sql.begin(async q => {
+    const [r] = await q`select ${COLS} from letters where flag = 'O' and stat in ('N', 'F') and send_date <= ${today}::date
+      and id > ${afterId} order by id limit 1 for update skip locked`;
+    if (!r) return null;
+    const patch = await work(r as unknown as Letter);
+    await q`update letters set ${q(patch as Record<string, postgres.ParameterOrJSON<never>>)} where id = ${r.id}`;
+    return r.id as number;
+  });
+}
 
-type Patch = Partial<Pick<Letter, 'status' | 'direction' | 'letter' | 'error' | 'receipt_sent_at' | 'sent_at' | 'opened_at'>>;
+type Patch = Partial<Pick<Letter, 'stat' | 'direction' | 'letter' | 'error' | 'receipt_sent_at' | 'sent_at' | 'opened_at'>>;
 export async function update(id: number, p: Patch & { checks?: boolean[] }) {
   const { checks, ...rest } = p;
   const data: Record<string, unknown> = { ...rest };
@@ -115,16 +127,10 @@ export async function update(id: number, p: Patch & { checks?: boolean[] }) {
   await sql`update letters set ${sql(data as Record<string, postgres.ParameterOrJSON<never>>)} where id = ${id}`;
 }
 
-/** 예약 취소: 아직 보내지 않은 편지만 행째 삭제(개인정보도 함께 지워진다) */
+/** 예약 취소: 행은 남기고 flag를 D로 바꾼다 (삭제는 운영자가 직접) */
 export async function cancelByToken(token: string): Promise<'ok' | 'notfound' | 'sent'> {
-  const rows = await sql`delete from letters where token = ${token} and status = 'sealed' returning id`;
+  const rows = await sql`update letters set flag = 'D' where token = ${token} and flag = 'O' and stat <> 'S' returning id`;
   if (rows.length) return 'ok';
-  const [r] = await sql`select status from letters where token = ${token}`;
-  return r ? 'sent' : 'notfound';
-}
-
-/** 보유기간이 지난 편지 파기: 받을 날짜로부터 1년 */
-export async function purgeOld(today: string) {
-  const rows = await sql`delete from letters where send_date < (${today}::date - interval '1 year') returning id`;
-  return rows.length;
+  const [r] = await sql`select flag, stat from letters where token = ${token}`;
+  return !r || r.flag === 'D' ? 'notfound' : 'sent';
 }

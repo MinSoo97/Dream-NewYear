@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   const free = mode === 'free' ? str(b.free, LIMITS.maxFreeLen) : '';
   const name = str(b.name, 20), gender = str(b.gender, 10), email = str(b.email, 254).toLowerCase();
   const age = Math.floor(Number(b.age)), date = b.date;
-  const tone = (b.tone in TONES ? b.tone : '') as Tone;
+  let tone = (b.tone in TONES ? b.tone : '') as Tone;
+  if (tone === 'me' && mode !== 'free') tone = 'mom'; // '나' 말투는 1년 뒤의 나에게(자유 글)에서만
   const paper = b.paper in PAPERS ? b.paper : '';
   const today = todayKST();
   const maxDate = `${+today.slice(0, 4) + 3}-12-31`;
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
   if (!r.ok) return json({ error: LIMIT_MSG[r.code], code: r.code }, limitStatus(r.code));
 
   // ---- GPT 편지 생성 (실패하면 발송 전에 크론이 다시 쓴다) ----
-  const input: LetterInput = { name, age: String(age), gender, tone, mode, goals, note, free };
+  const input: LetterInput = { name, age: String(age), gender, tone, mode, goals, note, free, sendDate: date };
   const direction = pickDirection(input);
   const done: Parameters<typeof update>[1] = { direction };
   try { done.letter = await writeLetter(input, direction); }

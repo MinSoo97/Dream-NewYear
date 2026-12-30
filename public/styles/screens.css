@@ -1,0 +1,208 @@
+/* Screen-specific art direction.
+   Shared controls / responsive layout: letter-studio.css. Original animation definitions: base.css. */
+.view-write .choices .choice,
+.view-tone .choices .choice {
+  text-align:center;
+  min-height:0;
+  padding:16px 14px 18px;
+  overflow:hidden;
+}
+.view-write .choice .symbol,
+.view-tone .choice .symbol {
+  display:block;
+  aspect-ratio:1;
+  width:clamp(72px,24vw,126px);
+  height:auto;
+  margin:0 auto 12px;
+  border-radius:50% 50% 5px 5px;
+  background-image:url('/images/letter-illustrations.webp');
+  background-size:300% 200%;
+  background-repeat:no-repeat;
+  border:1px solid #d7c5a6;
+  font-size:0;
+  color:transparent;
+  box-shadow:0 3px 8px #5b472714;
+}
+.view-write .mode-check .symbol { background-position:100% 100%; }
+.view-write .mode-free .symbol { background-position:50% 100%; }
+.view-tone .tone-mom .symbol {background-position:0% 0%;}
+.view-tone .tone-friend .symbol {background-position:50% 0%;}
+.view-tone .tone-bf .symbol {background-position:100% 0%;}
+.view-tone .tone-gf .symbol {background-position:0% 100%;}
+.view-tone .tone-me .symbol {background-position:50% 100%;}
+.view-write .choice b,.view-tone .choice b {
+  padding-right:0;
+  font-size:18px;
+  line-height:1.55;
+}
+.view-write .choice .check,.view-tone .choice .check {
+  top:12px;right:12px;
+}
+.view-write .choice.selected .symbol,.view-tone .choice.selected .symbol {
+  border-color:#a0aa83;
+  box-shadow:0 4px 8px #5b653022;
+}
+.view-tone .choice.me {
+  display:grid;
+  grid-template-columns:90px 1fr;
+  grid-template-rows:auto auto;
+  text-align:left;
+  align-items:center;
+  column-gap:18px;
+}
+.view-tone .choice.me .symbol {
+  grid-column:1;
+  grid-row:1/3;
+  width:90px;
+  border-radius:3px;
+  margin:0;
+}
+.view-tone .choice.me b {
+  grid-column:2;
+  align-self:end;
+  padding-right:22px;
+}
+.view-tone .choice.me p {
+  grid-column:2;
+  align-self:start;
+}
+.view-tone .panel {
+  background:linear-gradient(120deg,#fffaf0,#f6efde);
+  padding:22px 22px 24px;
+  position:relative;
+}
+.view-tone .panel::after {
+  content:'';
+  position:absolute;
+  height:1px;
+  width:30%;
+  right:20px;
+  bottom:13px;
+  background:linear-gradient(90deg,transparent,#c0b38e);
+}
+.view-write .sheet {
+  background:
+    repeating-linear-gradient(0deg,transparent 0 19px,#b99c6106 20px),
+    #fffdf7;
+}
+.view-paper .paper-choice {
+  position:relative;
+  padding-top:8px;
+}
+.view-paper .paper-choice.selected {
+  padding-top:7px;
+}
+.view-paper .swatch {
+  height:auto;
+  aspect-ratio:4/3;
+  border-radius:1px;
+  position:relative;
+}
+.view-paper .swatch::after {
+  content:'';
+  position:absolute;
+  inset:auto 0 0 auto;
+  width:13px;height:13px;
+  background:linear-gradient(135deg,#0000 45%,#5a472615 48%,#ffffff65 55%,#fff8);
+  pointer-events:none;
+}
+.view-paper .section-label {
+  margin:28px 0 10px;
+  display:flex;
+  align-items:center;
+  gap:11px;
+}
+.view-paper .section-label::after {
+  content:'';
+  height:1px;flex:1;
+  background:linear-gradient(90deg,#d8cbb2,transparent);
+}
+.view-date .calendar {
+  box-shadow:0 5px 13px #7157370c;
+}
+.view-date .date-banner {
+  background:linear-gradient(90deg,#edeedb,#f5f3e7,#edeedb);
+}
+.view-person .consent {
+  margin-top:28px;
+}
+.view-complete .envelope-wrap,
+.view-arrival .envelope-wrap,
+.view-pending .envelope-wrap {
+  /* A gentle patch of sunlight beneath the existing animated envelope. */
+  background:radial-gradient(ellipse at 50% 62%,#eee2b9a0,transparent 72%);
+}
+.view-complete .status,.view-arrival .status {
+  margin-bottom:14px;
+}
+.view-opened .letter-page {
+  margin:29px 0 26px;
+}
+.view-opened .reflect {
+  cursor:pointer;
+}
+.view-opened .reflect:has(input:checked) {
+  background:#e7ead233;
+}
+.view-cancelled,.view-cancel {
+  padding-bottom:28px;
+}
+@media(max-width:700px){
+  .view-write .choices .choice,.view-tone .choices .choice{
+    padding:13px 9px 14px;
+  }
+  .view-write .choice .symbol,.view-tone .choice .symbol{
+    width:min(100%,94px);
+    margin-bottom:9px;
+  }
+  .view-write .choice b,.view-tone .choice b {
+    font-size:15px;letter-spacing:-.035em;
+  }
+  .view-write .choice .check,.view-tone .choice .check {
+    width:15px;height:15px;top:9px;right:9px;
+  }
+  .view-tone .choice.me {
+    grid-template-columns:72px 1fr;gap:0 12px;padding:12px;
+  }
+  .view-tone .choice.me .symbol{width:72px;margin:0;}
+  .view-tone .panel{padding:18px 16px 20px;}
+  .view-paper .paper-choice{padding-top:5px;}
+  .view-paper .paper-choice.selected{padding-top:4px;}
+}
+
+/* Keep all controls unobstructed, including the calendar and consent detail.
+   The forward/back buttons follow the content instead of floating over rows. */
+.wizard .nav {
+  position:static;
+  background:transparent;
+  backdrop-filter:none;
+  box-shadow:none;
+}
+.center .intro h2::after { margin-inline:auto; }
+
+/* Clean, continuous side folds. The original flap and letter animations
+   remain unchanged, with no white gaps when the wax seal is closed. */
+.envelope .front { background:none;filter:none; }
+.envelope .front::before,
+.envelope .front::after {
+  content:'';
+  position:absolute;inset:0;
+  background:linear-gradient(145deg,#ffffff40,#ffffff00 60%,#5c46231a),var(--env,#e1e7d7);
+  pointer-events:none;
+}
+.envelope .front::before {clip-path:polygon(0 0,53% 63%,0 100%);}
+.envelope .front::after {clip-path:polygon(100% 0,100% 100%,47% 63%);}
+.envelope .bottom {
+  background:linear-gradient(0deg,#fff4,#ffffff00),var(--env,#e1e7d7);
+}
+.envelope-wrap.sealing {
+  animation:bob 5s ease-in-out 3.2s infinite,settle-envelope .65s ease 2.7s both;
+}
+@keyframes settle-envelope {
+  from {margin-top:120px;}
+  to {margin-top:35px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .sealing,.sealing *,.sealing *::after,.reveal{animation-delay:0s!important;}
+  .envelope-wrap.sealing{margin-top:35px;}
+}

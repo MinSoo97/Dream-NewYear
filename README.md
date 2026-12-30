@@ -2,7 +2,7 @@
 
 새해 목표를 봉인해 두면, 고른 날 GPT가 쓴 편지와 함께 메일로 다시 받는 서비스.
 
-- **스택**: Next.js 16 (App Router, TypeScript) · Vercel(호스팅 + Cron) · Supabase(PostgreSQL) · OpenAI(편지 생성) · Resend(발송)
+- **스택**: Next.js 16 (App Router, TypeScript) · Vercel(호스팅 + Cron) · Supabase(PostgreSQL) · OpenAI(편지 생성) · Gmail 또는 Resend(발송, `MAIL_PROVIDER`)
 - **화면**: `public/index.html` 한 장 (`/`, `/open?t=토큰`, `/cancel?t=토큰` 모두 이 화면)
 - **API**
 
@@ -17,14 +17,17 @@
 
 편지 본문은 DB에만 있고, 지정일 전에는 어떤 API도 본문을 돌려주지 않는다.
 
-## 메일 발송 한도 (Resend 무료 플랜: 계정당 월 3,000통 · 하루 100통)
+## 메일 발송
 
-Resend 계정을 둘로 나눴다.
+`MAIL_PROVIDER`로 발송 수단을 고른다. 코드 수정 없이 환경 변수만 바꾸면 된다.
 
-| 계정 | 보내는 메일 | 한도 계산 |
+| | Gmail (기본) | Resend |
 |---|---|---|
-| 편지 계정 (`RESEND_API_KEY`) | 지정일 편지 | 받을 날짜별 편지 수, 받을 달별 편지 수 |
-| 접수 계정 (`RESEND_RECEIPT_API_KEY`) | 예약 직후 접수 메일 | 오늘·이번 달 들어온 예약 수 |
+| 필요한 것 | 발송 전용 Gmail 계정 + 앱 비밀번호 | 인증한 내 도메인 + API 키 |
+| 기본 한도 | 편지 계정 날짜당 300통(크론 두 번 안에 다 보내도록), 접수 계정 하루 450통(Gmail 한도 약 500), 월 제한 없음 | 계정당 하루 100통, 월 3,000통 |
+| 보내는 주소 | `@gmail.com` | 내 도메인 |
+
+계정은 둘로 나눈다: 편지 계정(지정일 편지) / 접수 계정(예약 직후 접수 메일). Gmail에서 접수 계정을 비워 두면 편지 계정으로 함께 보내고 하루 한도를 나눠 쓰니, 그때는 `MAIL_DAILY_LIMIT`·`RECEIPT_DAILY_LIMIT`을 합쳐서 450을 넘지 않게 낮출 것.
 
 | 마감 사유 | 조건 | 화면 안내 |
 |---|---|---|
@@ -51,19 +54,22 @@ Resend 계정을 둘로 나눴다.
 ## 설정 순서
 
 1. **Supabase**: 프로젝트 생성(리전은 Seoul 권장) → SQL Editor에서 `supabase/schema.sql` 실행 → Connect > Transaction pooler 연결 문자열을 `DATABASE_URL`에
-2. **Resend 두 계정**: 각 계정 Domains에 도메인 추가 → 안내된 DNS 레코드(SPF·DKIM) 등록 → API 키 발급. 같은 도메인이 두 계정에 동시에 등록되지 않을 수 있으니 `letter.내도메인` / `notice.내도메인`처럼 서브도메인을 나누는 걸 권장. 무료 계정을 여러 개 쓰는 것이 Resend 약관에 맞는지도 확인
+2. **메일 계정** — Gmail(기본): 발송 전용 Gmail 계정 2개를 만들고 각각 2단계 인증 → [앱 비밀번호](https://myaccount.google.com/apppasswords) 발급. Resend를 쓸 때만 아래 방식으로:
+   **Resend 두 계정**: 각 계정 Domains에 도메인 추가 → 안내된 DNS 레코드(SPF·DKIM) 등록 → API 키 발급. 같은 도메인이 두 계정에 동시에 등록되지 않을 수 있으니 `letter.내도메인` / `notice.내도메인`처럼 서브도메인을 나누는 걸 권장. 무료 계정을 여러 개 쓰는 것이 Resend 약관에 맞는지도 확인
 3. **OpenAI**: API 키 발급, 쓸 모델명을 `OPENAI_MODEL`에
 4. `.env.example`을 `.env.local`로 복사해 채우고 `npm install && npm run dev`
 5. **배포**: Vercel에 올리고 환경 변수 등록. `CRON_SECRET`을 넣으면 Vercel Cron이 그 값으로 인증해 호출한다
 
 ## 운영 메모
 
-- 상태값: `sealed`(봉인) → `sent`(발송). 한도에 걸린 요청은 저장하지 않는다
+- `flag`: `O` 정상 / `D` 예약 취소 (취소해도 행은 남고, 삭제는 운영자가 직접)
+- `stat`: `N` 전송 안 함 / `S` 전송 완료 / `F` 전송 실패(다음 실행에서 재시도)
+- 이미 테이블을 만들었다면 `supabase/migrate-20261229-flag-stat.sql`을 한 번 실행
 - 접수 때 GPT가 실패해도 예약은 유지되고, 발송 직전 크론이 다시 쓴다(`error` 칸에 기록). 발송 실패도 `sealed`로 남아 다음 날 재시도
 - 데이터는 Supabase 대시보드 Table Editor에서 표로 볼 수 있다
 
 ## 개인정보
 
 - 예약 화면에 수집·이용 동의(필수) 체크와 상세 안내(항목·목적·보유기간·처리 위탁·국외 이전)가 있다. 동의 없이는 API가 예약을 받지 않고, 동의 시각은 `agreed_at`에 남는다.
-- 보유기간: 받을 날짜로부터 1년. 매일 07:50 크론이 지난 행을 삭제한다. 예약 취소는 즉시 삭제.
+- 보유기간: 받을 날짜로부터 1년 이내 파기. 자동 삭제는 없고 운영자가 직접 삭제한다(취소된 행 `flag='D'` 포함).
 - 안내 문구는 기본 틀이다. 공개 전에 운영자 정보와 문의처를 담은 개인정보처리방침 페이지를 따로 두고, 필요하면 전문가 검토를 받을 것.
